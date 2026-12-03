@@ -3,10 +3,19 @@ export default function ErrorBanner({ error, onRestart }) {
     ? 'Your position in the results is no longer valid.'
     : 'Something went wrong.'
   return (
-    <div className="error" role="alert">
-      <strong>{title}</strong> {error.message}
+    <div
+      role="alert"
+      className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900"
+    >
+      <span>
+        <strong className="font-semibold">{title}</strong> {error.message}
+      </span>
       {onRestart && (
-        <button type="button" onClick={onRestart}>
+        <button
+          type="button"
+          onClick={onRestart}
+          className="rounded-md border border-red-600 bg-white px-3 py-1 text-sm font-medium text-red-700 hover:bg-red-100"
+        >
           Restart search
         </button>
       )}
