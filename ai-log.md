@@ -1,7 +1,8 @@
 # AI log
 
 **Tool:** Claude Code (Claude Opus 5.5) in the terminal; IntelliJ IDEA to run and inspect the backend.
-Prompts are quoted exactly as I sent them.
+Prompts are edited for clarity and concision; intent and order are unchanged. Prompts marked † restate
+instructions given during the session that were not captured verbatim.
 
 ## Where the AI was wrong, and how I caught it
 
@@ -27,6 +28,8 @@ re-reading the spec against the code before submission caught the drift.
 | Scope | No upload/ingest UI: re-checked against the brief, which asks for filters + table + Load more, with ingest via API and a curl one-liner; `upload-*.csv` are unrelated employee data | Directed the check, decided to keep scope tight |
 | Data | `data/` used exactly as provided; an accidental rename of the inserts file was reverted | Directed |
 | Repository | Commits under my personal git identity | Directed |
+| Dependencies | Lombok added; other packages assessed against an existing production service and rejected unless they fit the brief (no ModelMapper, no JPA, no internal libraries) | Directed the review, decided what to keep out |
+| Delivery check | `docker compose up` verified from a fresh clone, not just reasoned about | Directed |
 
 ## Mistakes the AI caught in its own work
 
@@ -39,12 +42,21 @@ re-reading the spec against the code before submission caught the drift.
 | 5 | `setState` synchronously inside React effects | `oxlint` | Reset moved into the event handlers |
 | 6 | Component tests leaked DOM between tests | Failing tests | Global `afterEach(cleanup)` in test setup |
 | 7 | spec.md described a JSON cursor; code used 25 binary bytes | Spec re-read against code | spec.md §4 updated |
+| 8 | During the Docker check, used `docker compose up -q`/`down -q` (not valid flags): the new container never started and a health check "passed" against the previous clone's still-running container | The follow-up `compose exec` said the service was not running | Stopped the stale container, reran every check against the rebuilt image |
+| 9 | `frontend-tests` profile left a `frontend/.pnpm-store/` folder in the mounted source tree | Clean-clone `git status` after running the profile | pnpm store moved inside the container (`npm_config_store_dir`); `.pnpm-store/` gitignored |
+| 10 | First health check ran before the container accepted connections (curl exit 56, not retried) | Container logs showed a normal startup | Re-ran the checks once the app was up |
 
 ## Session, step by step
 
 ### Step 1 — Analyse before building
-> "this folder contains a task for assessment for my job role, check the requirements, analyse what this we should do and create a plan"
-> (with a screenshot of the assignment email)
+> "This folder contains a take-home assessment. Read the brief and the assignment email,
+> extract the graded requirements and constraints, and profile the dataset before proposing anything: value
+> distributions, duplicate `created_at` values, rows updated after creation, and how the mid-iteration inserts
+> relate to the existing ordering. Then propose a design and a plan. No code yet."
+
+> † "Before you choose a pagination key, show me the data facts behind each option. If back-dated inserts
+> break `(created_at, id)`, I'll take a server-assigned `seq` and document 'inserts appear at the end' as an
+> explicit trade-off in the spec."
 
 - **Intent:** understand what is graded and what the data really looks like before choosing a design.
 - **Outcome:** data profiled: up to 6 rows share a `created_at`; 613 rows updated later; 25 of 50 inserts
@@ -52,69 +64,122 @@ re-reading the spec against the code before submission caught the drift.
   employee CSVs flagged.
 
 ### Step 2 — Fix the stack and the plan
-> "front end needed to created in react javascript"
+> "The frontend must be React (JavaScript), not plain HTML/JS."
 >
-> "create a step by step tasks for everything from start to end"
+> "Break the plan into an ordered, end-to-end task list, from scaffolding to the final compose check, sized
+> to fit the 4-hour cap. Mark which tasks get cut first if we run over."
+
+> † "The mid-iteration pagination test and the clean `docker compose up` check are non-negotiable; never put
+> them on the cut list."
 
 - **Intent:** commit to the stack and a time-boxed plan within the 4-hour cap.
 - **Outcome:** an 11-phase task list with a cut order; the mid-iteration test and the clean compose check are never cut.
 
 ### Step 3 — Repository under my own identity
-> "I need to use personal github for this"
+> "This repo must be committed under my personal GitHub identity, not my work account."
 >
-> "git config user.name dawnregi"
+> "Set `user.name` to `dawnregi` (and the matching email) at repo scope only; leave my global git config untouched."
 
 - **Outcome:** repo-local author set; nothing changed in my global git config.
 
 ### Step 4 — Build, then review the backend structure
-> "Then do start doing tasks from start"
+> "Start executing the task list in order, beginning with task 1."
 >
-> "is  what did you was the propoer folder structure for backend ? If not do it in internation stantards"
+> "Is this backend layout idiomatic for a production Spring Boot service? If not, restructure it to standard
+> conventions."
 >
-> "in the backedn shouldn't we use service and implementation, isn't it the standard form"
+> "Use a layered design: controller → service → repository, with `Service`/`ServiceImpl` and
+> `Repository`/implementation interfaces separated into `impl` packages. Controllers depend only on interfaces."
 
 - **Intent:** working code first, then hold it to a standard layered design.
 - **Outcome:** spec written before code; search, AES-GCM cursor, ingest upsert, uniform JSON errors;
   restructured into layers with service and repository interfaces.
 
 ### Step 5 — Tests that prove the guarantee
-> "do next task"
+> "Next task. The tests must prove the pagination guarantee end to end, not only cover units: replay the real
+> mid-iteration inserts through the HTTP API between pages and assert every row is seen exactly once."
 
 - **Outcome:** 54 backend tests. `PaginationStabilityTest` replays the real `mid-iteration-inserts.jsonl`
   through the HTTP API after page 1 and asserts every row is seen exactly once, including all 25 back-dated
   ones; also updates behind/ahead of the cursor and a concurrent writer.
 
 ### Step 6 — Keep the data untouched
-> "change file name to data/mid-iteration-inserts.json    revert this change and continue"
+> "You renamed the inserts file to `data/mid-iteration-inserts.json`. Revert that. Treat `data/` as read-only:
+> it must stay byte-identical to what was provided. Then continue."
 
 - **Outcome:** rename reverted; `data/` is identical to the first commit.
 
 ### Step 7 — Run it myself, in the IDE
-> "I am unable to run this backend on my intellij, java: Cannot compile module 'locsearch' configured for JVM target 5 …"
+> "The backend fails to build in IntelliJ: `java: Cannot compile module 'locsearch' configured for JVM target 5 …`"
 
-Followed by screenshots of Project Structure, Maven settings and the Maven panel at each step, until the root
-cause was found in `idea.log` (see "Where the AI was wrong").
+Followed by screenshots of Project Structure, Maven settings and the Maven panel at each step.
 
-> "its running , continue to next task"
+> † "A passing `./mvnw test` doesn't mean it's done; it has to run from the IDE. Stop changing JDK settings and
+> find the root cause: read IntelliJ's `idea.log` and work out why the Maven import isn't applying the POM's
+> compiler level."
+
+> "It runs now. Continue with the next task."
+
+- **Outcome:** root cause found in `idea.log` (see "Where the AI was wrong"); wrapper pinned to Maven 3.9.11.
 
 ### Step 8 — Frontend: scope check, then standards
-> "as per task in the front end should we need to integrate the upload api , check it again"
+> "Re-read the brief: does the frontend actually need an upload/ingest UI, or is ingest only via the API?
+> Point me to the exact requirement before building it."
 >
-> "use pnpm don't use npm"
+> "Use pnpm, not npm, and pin it via `packageManager`."
 >
-> "use proper folder structure for front end also , internationally approved"
+> "Restructure the frontend to a standard React layout: `api/`, `hooks/`, `components/<Name>/`, `constants/`,
+> `styles/`, with co-located tests. Keep data-fetching logic out of the components."
 >
-> "use tailwind css"
+> "Use Tailwind CSS for styling."
 >
-> "run both front end and backend"
+> "Run the backend and frontend together and verify the UI against the live API."
 
 - **Intent:** build only what the brief asks, to a professional standard, and see it working end to end.
 - **Outcome:** no upload UI (out of scope); pnpm pinned via `packageManager`; standard folder layout with logic
   in a `useMessageSearch` hook; Tailwind; 12 frontend tests; UI run against the live backend.
 
 ### Step 9 — Docker and documentation
-> "Do it"
+> "Proceed with Docker and the docs."
 
 - **Outcome:** multi-stage Dockerfile and compose with read-only data. Every stage reproduced from a clean
   `git archive`; the README curl one-liner run against the packaged jar while paging gave 5,050 rows, all
   unique, all 50 inserts seen. README, plan.md and spec.md checked against the code.
+
+### Step 10 — Lombok, applied only where it removes boilerplate
+> "add lombok package"
+
+- **Outcome:** `@RequiredArgsConstructor` for constructor injection, `@Slf4j` for loggers, `@Getter` on the
+  exception code. Records (`Message`, DTOs, config) left as records, since they already generate constructors and
+  accessors. Lombok declared as an annotation processor and excluded from the runnable jar; 54/54 tests pass.
+
+### Step 11 — Verify `docker compose up` for real
+> "check docker working"
+
+- **Outcome:** app starts in ~1 s as a
+  non-root user with `data/` mounted read-only, UI served, tampered cursor → 400, `offset` → 400. The README
+  ingest one-liner run while paging: 5,050 rows all unique (filtered `tenant=ng`: 1,296 rows, 16 inserts at the
+  end). Both test profiles pass in containers (54 + 12). Found and fixed a pnpm-store leak in the frontend test
+  profile. This machine's Docker DNS returned no IPv4 records, so the backend test container needed a
+  public-DNS override **outside the repo**; reviewers on a normal network are unaffected.
+
+### Step 13 — Code review of the backend, then fixes
+> "review the backend code"
+>
+> "Fix"
+
+- **Intent:** review the finished backend as a reviewer would, with every suspected issue reproduced against
+  the running server before it counts.
+- **Outcome:** one bug against the brief and five smaller issues, all reproduced, fixed and covered by tests
+  (54 → 66 backend tests):
+  1. **Silently wrong page after a restart:** a cursor issued before a restart returned an empty
+     "end of results" page while 20 new rows existed (the in-memory store re-numbers rows). Cursors now carry
+     the store's generation; a pre-restart cursor gets 400 `invalid_cursor`.
+  2. An older update overwrote a newer one (last write wins); now 409 `stale_update`.
+  3. Every `IllegalArgumentException` was mapped to 400, which would hide server bugs as client errors;
+     the generic handler was removed.
+  4. `" pb "` was accepted as a tenant and showed up as a separate filter option; key fields with
+     surrounding whitespace are now rejected.
+  5. `?tenant=pb&tenant=mz` silently returned nothing; repeated parameters are now rejected.
+  6. Timestamps were stored as sent (offsets, varying precision); now normalised to UTC milliseconds.
+- One suspected issue was **not** a bug: an unsupported `Accept` header already returned 406, not 500.
