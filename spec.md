@@ -96,24 +96,28 @@ if it moves backward).
 
 ## 4. Cursor
 
-- Contents (internal only): `{ "v": 1, "s": <last seq>, "f": <hash of tenant|locale|module> }`.
-- Encrypted with **AES-256-GCM** (random 96-bit IV per cursor) and base64url-encoded.
+- Contents (internal only, 25 bytes): `version (1) | last seq (8) | first 16 bytes of SHA-256(tenant|locale|module)`.
+- Encrypted with **AES-256-GCM** (random 96-bit IV per cursor) and base64url-encoded as `iv | ciphertext | tag`.
+  The same position never yields the same token twice.
   - **Opaque:** ciphertext, so a client cannot read `seq` or filters out of it.
   - **Tamper-evident:** GCM's authentication tag fails on any modified byte.
 - The key comes from the `CURSOR_SECRET` environment variable (set in `docker-compose.yml`), so cursors
   stay valid across restarts of the same deployment.
 - A cursor is **bound to its filters**. Reusing it with different `tenant/locale/module` is rejected,
   because silently applying an old position to a new filter would return a wrong page.
-- Any invalid cursor (bad base64, truncated, modified, wrong key, wrong version, other filters)
-  returns **`400 {"error":"invalid_cursor", "message": ...}`**, never a 500 and never a page.
+- Any invalid cursor (bad base64, wrong length, modified, wrong key, wrong version, other filters,
+  whitespace) returns **`400 {"error":"invalid_cursor", "message": ...}`**, never a 500 and never a page.
+  An absent or empty `cursor` means "first page".
 - Page size is not bound into the cursor; a client may change `limit` between pages.
+- The response field is `next_cursor`; it is `null` on the last page. A page is "last" only when no further
+  matching row exists, so a full final page still returns `null` rather than a cursor to an empty page.
 
 ## 5. Assumptions and decisions
 
 | # | Ambiguity | Decision | Reason |
 |---|---|---|---|
 | A1 | Page size | `limit` default 50, allowed 1–200; outside that range returns **400** (not clamped) | A bounded parameter; failing loudly beats silently returning a different size |
-| A2 | `offset`/`page` parameters | Rejected with 400 | Makes it explicit that offset pagination is not supported |
+| A2 | `offset`/`page`/any unknown query parameter | Rejected with 400 `unsupported_parameter` | Makes it explicit that offset pagination is not supported, and catches typos instead of silently ignoring them |
 | A3 | Ingest identity | Upsert by `id`: unknown id creates (201), known id updates (200) | `id` is the only field documented as unique |
 | A4 | Can an update change `tenant`/`locale`/`module`/`code`? | No, returns **409** | Changing a filter field would move a row in or out of filtered iterations (see 3.3). Natural key stays stable |
 | A5 | Timestamps on ingest | `created_at` and `updated_at` are accepted from the client (the inserts file carries them). On update, `created_at` is kept from the stored row; `updated_at` is required and must be ≥ `created_at` | Matches the dataset, where timestamps come from the source system |
@@ -122,6 +126,8 @@ if it moves backward).
 | A8 | `data/*.csv` (employee records) | Ignored; unrelated to this brief | They don't match the message schema and the brief doesn't mention them (asked recruiters to confirm) |
 | A9 | Persistence | In-memory only; ingested rows are lost on restart | Brief says the dataset fits in memory; restart reloads `messages.jsonl` |
 | A10 | Concurrency | Single process; reads and writes serialized through a read/write lock | Enough to make the guarantees in section 3 hold |
+| A11 | Cursor key | `CURSOR_SECRET` env var, required; `docker-compose.yml` supplies a default for local review | Cursors survive restarts; a real deployment would inject a secret |
+| A12 | Error format | Every error is JSON `{error, message, details?}` with a stable `error` code | Clients can branch on the code; no stack traces leak |
 
 ## 6. Out of scope
 
