@@ -34,6 +34,8 @@ services:
       - /workspace/frontend/node_modules
     environment:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      # Keep pnpm's package store inside the container, not in the mounted source folder.
+      npm_config_store_dir: /tmp/pnpm-store
     command: ["sh", "-c", "corepack enable && pnpm install --frozen-lockfile && pnpm test"]
 
 volumes:

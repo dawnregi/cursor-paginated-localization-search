@@ -23,7 +23,7 @@ RUN mvn -q -B -DskipTests package
 
 # ---- 3. Runtime image ----
 FROM eclipse-temurin:21-jre
-RUN useradd --system --uid 10001 app
+RUN useradd --no-create-home --uid 10001 app
 WORKDIR /app
 COPY --from=backend /build/backend/target/locsearch-*.jar app.jar
 USER app

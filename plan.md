@@ -94,9 +94,9 @@ Each stability test gets a fresh Spring context (`@DirtiesContext`) so writes ne
 - **Cursor expiry and key rotation** — documented as out of scope.
 - **Delete** — not asked for; its interaction with the guarantee is undefined.
 - **End-to-end browser test** (Playwright) — covered instead by component tests plus a manual run.
-- **`docker compose up` verified on this machine** — Docker was not installed; every stage was reproduced
-  locally (clean `git archive`, `pnpm install --frozen-lockfile`, `mvn package`, run the jar as the container
-  does) and the final check is listed in the submission notes.
+- **Container healthcheck** — the JRE image has no curl; `docker compose up` was instead verified end to end
+  from a fresh clone: build, startup, UI, tampered cursor (400), read-only data mount, the README ingest
+  one-liner while paging (5,050 unique rows; filtered `tenant=ng`: 1,296), and both test profiles.
 
 ## 6. With one more day
 
