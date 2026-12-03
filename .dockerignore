@@ -1,0 +1,9 @@
+.git
+**/.idea
+**/*.iml
+**/node_modules
+**/dist
+**/target
+**/.DS_Store
+*.md
+!frontend/**/*.md

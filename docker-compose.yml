@@ -1,0 +1,38 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      # Key for encrypting cursors. Override in real deployments; fine for local review.
+      CURSOR_SECRET: ${CURSOR_SECRET:-local-review-secret-change-me}
+      APP_DATA_FILE: /data/messages.jsonl
+    volumes:
+      # The dataset is mounted read-only, exactly as provided.
+      - ./data:/data:ro
+
+  # Optional: run the test suites without a local Java/Node install.
+  #   docker compose --profile test run --rm backend-tests
+  #   docker compose --profile test run --rm frontend-tests
+  backend-tests:
+    profiles: ["test"]
+    image: maven:3.9-eclipse-temurin-21
+    working_dir: /workspace/backend
+    volumes:
+      - ./backend:/workspace/backend
+      - ./data:/workspace/data:ro
+      - maven-repo:/root/.m2
+    command: ["mvn", "-B", "test"]
+
+  frontend-tests:
+    profiles: ["test"]
+    image: node:22-alpine
+    working_dir: /workspace/frontend
+    volumes:
+      - ./frontend:/workspace/frontend
+      # Keep Linux node_modules inside the container so the host's are untouched.
+      - /workspace/frontend/node_modules
+    command: ["sh", "-c", "npm ci && npm test"]
+
+volumes:
+  maven-repo:
