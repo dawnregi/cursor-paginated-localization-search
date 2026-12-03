@@ -6,9 +6,15 @@ import { useFacets } from './hooks/useFacets.js'
 import { useMessageSearch } from './hooks/useMessageSearch.js'
 
 export default function App() {
-  const { facets, error: facetsError } = useFacets()
+  const { facets, error: facetsError, reload: reloadFacets } = useFacets()
   const search = useMessageSearch()
   const { items, loading, error, hasMore, finished } = search
+
+  // Restarting also retries the filter values if they failed to load (e.g. the backend was down at page load).
+  const restart = () => {
+    if (facetsError || !facets) reloadFacets()
+    search.restart()
+  }
 
   return (
     <div className="min-h-screen bg-slate-100 font-sans text-slate-900">
@@ -18,8 +24,12 @@ export default function App() {
           <Filters facets={facets} value={search.filters} onChange={search.changeFilters} />
         </header>
 
-        {facetsError && <ErrorBanner error={facetsError} />}
-        {error && <ErrorBanner error={error} onRestart={search.restart} />}
+        {/* One banner: a search error (with Restart) takes precedence; a facets-only failure also offers Restart. */}
+        {error ? (
+          <ErrorBanner error={error} onRestart={restart} />
+        ) : (
+          facetsError && <ErrorBanner error={facetsError} onRestart={restart} />
+        )}
 
         <p className="mb-2 text-sm text-slate-500" aria-live="polite">
           {items.length} message{items.length === 1 ? '' : 's'} shown

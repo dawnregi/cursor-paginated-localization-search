@@ -19,6 +19,10 @@ export async function getJson(url, signal) {
   }
   const body = await res.json().catch(() => null)
   if (!res.ok) {
+    if (!body && [502, 503, 504].includes(res.status)) {
+      // A gateway (Vite's dev proxy, a load balancer) answered because the backend did not.
+      throw new ApiError(res.status, 'server_unavailable', 'Check that the backend is running, then retry.')
+    }
     throw new ApiError(res.status, body?.error ?? 'http_error', body?.message ?? `Request failed (${res.status})`)
   }
   return body

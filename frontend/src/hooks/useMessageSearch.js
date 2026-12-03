@@ -46,6 +46,9 @@ export function useMessageSearch() {
 
   // Clear the old iteration in the event that starts a new one, so stale rows never mix with new ones.
   const startNewSearch = (nextFilters) => {
+    // Abort now, not when the effect re-runs: a response arriving in between would otherwise be
+    // appended to the freshly cleared list.
+    inFlight.current?.abort()
     setItems([])
     setNextCursor(null)
     setError(null)

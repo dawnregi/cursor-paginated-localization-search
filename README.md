@@ -19,7 +19,7 @@ That is the only command needed. Port 8080 must be free.
 
 ## Run the tests
 
-One command runs every test (66 backend JUnit + 12 frontend Vitest), needs only Docker, and exits non-zero
+One command runs every test (66 backend JUnit + 14 frontend Vitest), needs only Docker, and exits non-zero
 if any test fails:
 
 ```bash

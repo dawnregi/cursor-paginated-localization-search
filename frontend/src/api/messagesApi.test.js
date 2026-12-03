@@ -22,6 +22,13 @@ describe('searchMessages', () => {
     })
   })
 
+  it('turns a gateway error without a JSON body into a friendly server_unavailable error', async () => {
+    globalThis.fetch = vi.fn(() => Promise.resolve(new Response('Bad Gateway', { status: 502 })))
+    const err = await searchMessages({}).catch((e) => e)
+    expect(err.code).toBe('server_unavailable')
+    expect(err.message).toMatch(/backend is running/)
+  })
+
   it('reports an unreachable server as a network_error', async () => {
     globalThis.fetch = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')))
     const err = await searchMessages({}).catch((e) => e)

@@ -93,4 +93,29 @@ describe('App', () => {
     render(<App />)
     expect(await screen.findByText('No messages match these filters.')).toBeInTheDocument()
   })
+
+  it('recovers the filter dropdowns too when restarting after the backend was down', async () => {
+    // Backend down at page load: the dev proxy answers 502 with a non-JSON body, for facets and search alike.
+    let backendUp = false
+    globalThis.fetch = vi.fn((url) => {
+      if (!backendUp) return Promise.resolve(new Response('Bad Gateway', { status: 502 }))
+      const u = new URL(url, 'http://localhost')
+      if (u.pathname === '/api/facets') return json(200, FACETS)
+      return json(200, { items: [row('m1')], next_cursor: null, limit: 50 })
+    })
+
+    render(<App />)
+    // A single banner, not one per failed request, with a friendly message.
+    const alert = await screen.findByRole('alert')
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(alert).toHaveTextContent('The server is unreachable.')
+    expect(screen.getByLabelText('Tenant').options).toHaveLength(1)
+
+    backendUp = true
+    await userEvent.click(within(alert).getByRole('button', { name: 'Restart search' }))
+
+    await waitFor(() => expect(bodyRows()).toHaveLength(1))
+    await waitFor(() => expect(screen.getByLabelText('Tenant').options).toHaveLength(3))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
 })

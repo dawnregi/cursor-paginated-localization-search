@@ -1,7 +1,10 @@
 export default function ErrorBanner({ error, onRestart }) {
-  const title = error.code === 'invalid_cursor'
-    ? 'Your position in the results is no longer valid.'
-    : 'Something went wrong.'
+  const TITLES = {
+    invalid_cursor: 'Your position in the results is no longer valid.',
+    server_unavailable: 'The server is unreachable.',
+    network_error: 'The server is unreachable.',
+  }
+  const title = TITLES[error.code] ?? 'Something went wrong.'
   return (
     <div
       role="alert"
