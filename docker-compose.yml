@@ -32,7 +32,9 @@ services:
       - ./frontend:/workspace/frontend
       # Keep Linux node_modules inside the container so the host's are untouched.
       - /workspace/frontend/node_modules
-    command: ["sh", "-c", "npm ci && npm test"]
+    environment:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    command: ["sh", "-c", "corepack enable && pnpm install --frozen-lockfile && pnpm test"]
 
 volumes:
   maven-repo:

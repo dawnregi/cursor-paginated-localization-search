@@ -3,10 +3,13 @@
 # ---- 1. Build the React frontend ----
 FROM node:22-alpine AS frontend
 WORKDIR /build/frontend
-COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci
+# pnpm version comes from "packageManager" in package.json, via corepack.
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable
+COPY frontend/package.json frontend/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
 COPY frontend/ ./
-RUN npm run build
+RUN pnpm build
 
 # ---- 2. Build the Spring Boot backend, with the frontend bundled as static resources ----
 FROM maven:3.9-eclipse-temurin-21 AS backend
