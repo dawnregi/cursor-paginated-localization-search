@@ -1,6 +1,8 @@
 package com.example.locsearch.service.impl;
 
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Map;
 import java.util.SortedSet;
@@ -24,6 +26,10 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class MessageServiceImpl implements MessageService {
 
+    /** The dataset's format: ISO-8601 UTC with exactly three fractional digits, e.g. 2026-07-28T05:34:48.000Z. */
+    private static final DateTimeFormatter TIMESTAMP =
+            DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
+
     private final MessageRepository repository;
     private final CursorCodec cursors;
 
@@ -33,10 +39,11 @@ public class MessageServiceImpl implements MessageService {
         if (pageSize < 1 || pageSize > MAX_LIMIT) {
             throw new BadRequestException("invalid_limit", "limit must be between 1 and " + MAX_LIMIT);
         }
-        long afterSeq = (cursor == null || cursor.isEmpty()) ? 0L : cursors.decode(cursor, filter);
+        long generation = repository.generation();
+        long afterSeq = (cursor == null || cursor.isEmpty()) ? 0L : cursors.decode(cursor, filter, generation);
 
         Page page = repository.findPage(filter, afterSeq, pageSize);
-        String next = page.lastSeq() == null ? null : cursors.encode(page.lastSeq(), filter);
+        String next = page.lastSeq() == null ? null : cursors.encode(generation, page.lastSeq(), filter);
         return new SearchResponse(page.items(), next, pageSize);
     }
 
@@ -47,7 +54,8 @@ public class MessageServiceImpl implements MessageService {
         if (updated.isBefore(created)) {
             throw new BadRequestException("validation_failed", "updated_at must not be before created_at");
         }
-        return repository.upsert(request.toMessage());
+        // Store one canonical form (UTC, millisecond precision), whatever offset or precision the client sent.
+        return repository.upsert(request.toMessage(TIMESTAMP.format(created), TIMESTAMP.format(updated)));
     }
 
     @Override
@@ -60,7 +68,7 @@ public class MessageServiceImpl implements MessageService {
             return Instant.parse(value);
         } catch (DateTimeParseException e) {
             throw new BadRequestException("validation_failed",
-                    field + " must be an ISO-8601 UTC timestamp, e.g. 2026-07-28T05:34:48.000Z");
+                    field + " must be an ISO-8601 timestamp, e.g. 2026-07-28T05:34:48.000Z");
         }
     }
 }

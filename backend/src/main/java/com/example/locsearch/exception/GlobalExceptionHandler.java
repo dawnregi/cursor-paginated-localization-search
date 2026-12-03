@@ -32,14 +32,14 @@ public class GlobalExceptionHandler {
         return status(HttpStatus.BAD_REQUEST, new ApiError(e.getCode(), e.getMessage()));
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    ResponseEntity<ApiError> illegalArgument(IllegalArgumentException e) {
-        return status(HttpStatus.BAD_REQUEST, new ApiError("validation_failed", e.getMessage()));
-    }
-
     @ExceptionHandler(ImmutableFieldException.class)
     ResponseEntity<ApiError> immutable(ImmutableFieldException e) {
         return status(HttpStatus.CONFLICT, new ApiError("immutable_field", e.getMessage()));
+    }
+
+    @ExceptionHandler(StaleUpdateException.class)
+    ResponseEntity<ApiError> stale(StaleUpdateException e) {
+        return status(HttpStatus.CONFLICT, new ApiError("stale_update", e.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

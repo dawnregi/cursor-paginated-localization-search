@@ -61,12 +61,12 @@ GET  /api/messages?tenant=&locale=&module=&limit=&cursor=
 
 POST /api/messages            body: Message
      201 created | 200 updated
-     400 validation_failed | malformed_json   409 immutable_field   415 unsupported_media_type
+     400 validation_failed | malformed_json   409 immutable_field | stale_update   415 unsupported_media_type
 
 GET  /api/facets              200 { tenants: [], locales: [], modules: [] }
 ```
 
-Cursor = base64url(AES-256-GCM(version | last seq | filter fingerprint)). Full rules in spec.md §4.
+Cursor = base64url(AES-256-GCM(version | store generation | last seq | filter fingerprint)). Full rules in spec.md §4.
 
 Backend layout: `controller` (HTTP only) → `service` (`MessageService` / `impl.MessageServiceImpl`: limits,
 cursor, timestamps) → `repository` (`MessageRepository` / `impl.InMemoryMessageRepository`), plus
@@ -84,9 +84,9 @@ the real data files**, not only at unit level.
 |---|---|---|
 | Stability (the core) | Insert all 50 rows of `mid-iteration-inserts.jsonl` after page 1 → every row exactly once, including the 25 back-dated; filtered variant; inserts between every page; insert after the last page is not seen; updates behind/ahead of the cursor never duplicate or vanish; concurrent writer thread | `PaginationStabilityTest` (6) |
 | Correctness | Full iteration equals a brute-force filter over the file, 7 filter combinations, odd page size (37) | `MessageApiTest` |
-| Cursor security | Every single-byte flip rejected; truncation, garbage, other key, other filters → `InvalidCursorException`; token does not reveal seq or filters | `CursorCodecTest` (9) |
-| API contract | Limit bounds, offset rejected, all cursor errors are 400 JSON (never 500), ingest 201/200/409/400/415 | `MessageApiTest` (32) |
-| Store rules | Ties, update keeps position, back-dated insert goes last, full last page has no cursor | `InMemoryMessageRepositoryTest` (6) |
+| Cursor security | Every single-byte flip rejected; truncation, garbage, other key, other filters, earlier store generation → `InvalidCursorException`; token does not reveal seq or filters | `CursorCodecTest` (10) |
+| API contract | Limit bounds, offset and repeated parameters rejected, all cursor errors (incl. pre-restart cursors) are 400 JSON (never 500), ingest 201/200/409/400/415, stale updates rejected, timestamps normalised, padded key fields rejected | `MessageApiTest` (41) |
+| Store rules | Ties, update keeps position, back-dated insert goes last, full last page has no cursor, older update rejected, new generation per instance | `InMemoryMessageRepositoryTest` (8) |
 | UI | Load more sends cursor and appends; filter change resets; rejected cursor shows error + restart; empty state; API client query building and error mapping | Vitest + Testing Library (12) |
 | Manual | Packaged jar run like the container; README curl one-liner during paging → 5,050 unique rows | Recorded in ai-log.md |
 

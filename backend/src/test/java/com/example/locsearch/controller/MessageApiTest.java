@@ -19,10 +19,13 @@ import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import com.example.locsearch.dto.SearchResponse;
 import com.example.locsearch.model.Message;
 import com.example.locsearch.model.MessageFilter;
+import com.example.locsearch.pagination.CursorCodec;
+import com.example.locsearch.repository.MessageRepository;
 import com.example.locsearch.support.ApiClient;
 import com.example.locsearch.support.TestData;
 
@@ -38,6 +41,10 @@ class MessageApiTest {
     MockMvc mvc;
     @Autowired
     JsonMapper json;
+    @Autowired
+    CursorCodec cursorCodec;
+    @Autowired
+    MessageRepository repository;
 
     ApiClient api;
 
@@ -200,6 +207,79 @@ class MessageApiTest {
         assertThat(node.get("tenants")).hasSize(4);
         assertThat(node.get("locales")).hasSize(4);
         assertThat(node.get("modules")).hasSize(8);
+    }
+
+    // ---- review fixes ----
+
+    @Test
+    void cursorFromBeforeARestartIsRejectedNotSilentlyEmpty() throws Exception {
+        // A cursor sealed with this server's key but an earlier store generation (i.e. issued before a restart).
+        String stale = cursorCodec.encode(repository.generation() + 1, 4000L, new MessageFilter(null, null, null));
+        MvcResult r = api.rawSearch(Map.of("cursor", stale));
+        assertError(r, 400, "invalid_cursor");
+        assertThat(r.getResponse().getContentAsString()).contains("restarted");
+    }
+
+    @Test
+    @DirtiesContext
+    void olderUpdateCannotOverwriteNewerOne() throws Exception {
+        api.ingest(withUpdatedAt(newMessage("api-test-5", "pb", "v1"), "2026-07-01T00:00:00.000Z"));
+        assertThat(api.ingest(withUpdatedAt(newMessage("api-test-5", "pb", "newest"), "2026-12-01T00:00:00.000Z"))
+                .getResponse().getStatus()).isEqualTo(200);
+
+        assertError(api.ingest(withUpdatedAt(newMessage("api-test-5", "pb", "stale"), "2026-08-01T00:00:00.000Z")),
+                409, "stale_update");
+        SearchResponse page = api.search(Map.of("tenant", "pb", "module", "pgr", "locale", "en_IN"), 200, null);
+        String text = page.items().stream().filter(m -> m.id().equals("api-test-5")).findFirst().orElseThrow().message();
+        assertThat(text).isEqualTo("newest");
+    }
+
+    @Test
+    @DirtiesContext
+    void updateWithSameTimestampIsAcceptedAsAReplay() throws Exception {
+        String body = newMessage("api-test-6", "pb", "same");
+        api.ingest(body);
+        assertThat(api.ingest(body).getResponse().getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void updateBeforeStoredCreatedAtIsAClientError() throws Exception {
+        // Preloaded msg-000001 was created 2026-07-29; an update stamped earlier is a 400, not a 500.
+        Message m = TestData.messages(TestData.MESSAGES).getFirst();
+        String body = api.toJson(new Message(m.id(), m.tenant(), m.locale(), m.module(), m.code(), "x",
+                "2020-01-01T00:00:00.000Z", "2020-01-02T00:00:00.000Z"));
+        assertError(api.ingest(body), 400, "validation_failed");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {" pb", "pb ", " pb "})
+    void keyFieldsWithSurroundingWhitespaceAreRejected(String tenant) throws Exception {
+        MvcResult r = api.ingest(newMessage("api-test-ws", tenant, "x"));
+        assertError(r, 400, "validation_failed");
+        assertThat(r.getResponse().getContentAsString()).contains("tenant");
+    }
+
+    @Test
+    void repeatedFilterParameterIsRejectedNotSilentlyEmpty() throws Exception {
+        MockHttpServletRequestBuilder req = org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .get("/api/messages").queryParam("tenant", "pb", "mz");
+        assertError(mvc.perform(req).andReturn(), 400, "invalid_parameter");
+    }
+
+    @Test
+    @DirtiesContext
+    void timestampsAreStoredInOneCanonicalUtcForm() throws Exception {
+        MvcResult r = api.ingest(newMessage("api-test-7", "pb", "tz")
+                .replace("\"created_at\":\"2026-07-01T00:00:00.000Z\"", "\"created_at\":\"2026-07-01T05:30:00+05:30\"")
+                .replace("\"updated_at\":\"2026-07-01T00:00:00.000Z\"", "\"updated_at\":\"2026-07-01T00:00:00Z\""));
+        assertThat(r.getResponse().getStatus()).isEqualTo(201);
+        JsonNode node = json.readTree(r.getResponse().getContentAsString());
+        assertThat(node.get("created_at").asString()).isEqualTo("2026-07-01T00:00:00.000Z");
+        assertThat(node.get("updated_at").asString()).isEqualTo("2026-07-01T00:00:00.000Z");
+    }
+
+    private static String withUpdatedAt(String body, String updatedAt) {
+        return body.replace("\"updated_at\":\"2026-07-01T00:00:00.000Z\"", "\"updated_at\":\"" + updatedAt + "\"");
     }
 
     private static String newMessage(String id, String tenant, String text) {

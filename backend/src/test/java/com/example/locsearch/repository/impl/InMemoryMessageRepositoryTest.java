@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import com.example.locsearch.exception.ImmutableFieldException;
+import com.example.locsearch.exception.StaleUpdateException;
 import com.example.locsearch.model.Message;
 import com.example.locsearch.model.MessageFilter;
 import com.example.locsearch.model.Page;
@@ -65,6 +66,21 @@ class InMemoryMessageRepositoryTest {
                 "2026-06-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z")))
                 .isInstanceOf(ImmutableFieldException.class)
                 .hasMessageContaining("tenant");
+    }
+
+    @Test
+    void olderUpdateIsRejectedAndNewerTextKept() {
+        repo.upsert(new Message("b", "mz", "en_IN", "pgr", "CODE_b", "newer",
+                "2026-06-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z"));
+        assertThatThrownBy(() -> repo.upsert(new Message("b", "mz", "en_IN", "pgr", "CODE_b", "older",
+                "2026-06-01T00:00:00.000Z", "2026-09-01T00:00:00.000Z")))
+                .isInstanceOf(StaleUpdateException.class);
+        assertThat(repo.findPage(ALL, 0, 10).items().get(1).message()).isEqualTo("newer");
+    }
+
+    @Test
+    void eachStoreInstanceHasItsOwnGeneration() {
+        assertThat(new InMemoryMessageRepository().generation()).isNotEqualTo(repo.generation());
     }
 
     @Test

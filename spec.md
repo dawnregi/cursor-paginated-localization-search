@@ -58,6 +58,7 @@ They can only land *ahead* of an active pager, never behind it.
 | Can an update make a row appear twice? | **No.** The row keeps its `seq`, so it is either behind the cursor (already returned) or ahead of it (returned once, later). |
 | Can an update make a row vanish? | **No**, because the fields used for filtering (`tenant`, `locale`, `module`) cannot be changed by an update (409 Conflict). The row stays in every filter it was in. |
 | Which version does the pager see? | Whichever version was current when **that page** was read. If the row was already returned, the pager keeps the old text and is not told about the change. If it is still ahead, the pager sees the new text. |
+| Can an older update overwrite a newer one? | **No.** An update whose `updated_at` is older than the stored one is rejected (409 `stale_update`), so out-of-order delivery cannot roll text back. An equal `updated_at` is accepted as a replay. |
 
 **Why:** the ordering key is independent of every mutable field. `updated_at` ordering was rejected
 precisely because an update would move the row across the cursor (duplicate if it moves forward, skip
@@ -96,17 +97,20 @@ if it moves backward).
 
 ## 4. Cursor
 
-- Contents (internal only, 25 bytes): `version (1) | last seq (8) | first 16 bytes of SHA-256(tenant|locale|module)`.
+- Contents (internal only, 33 bytes): `version (1) | store generation (8) | last seq (8) | first 16 bytes of SHA-256(tenant|locale|module)`.
 - Encrypted with **AES-256-GCM** (random 96-bit IV per cursor) and base64url-encoded as `iv | ciphertext | tag`.
   The same position never yields the same token twice.
   - **Opaque:** ciphertext, so a client cannot read `seq` or filters out of it.
   - **Tamper-evident:** GCM's authentication tag fails on any modified byte.
-- The key comes from the `CURSOR_SECRET` environment variable (set in `docker-compose.yml`), so cursors
-  stay valid across restarts of the same deployment.
+- The key comes from the `CURSOR_SECRET` environment variable (set in `docker-compose.yml`).
+- A cursor is **bound to one lifetime of the store** (the *generation*, random per server start). The
+  in-memory store drops ingested rows and re-numbers new ones after a restart, so an old position would
+  silently skip rows; instead, a cursor from before a restart is rejected with 400 and the client starts a new
+  search. A durable store would keep a constant generation and its cursors would survive restarts.
 - A cursor is **bound to its filters**. Reusing it with different `tenant/locale/module` is rejected,
   because silently applying an old position to a new filter would return a wrong page.
 - Any invalid cursor (bad base64, wrong length, modified, wrong key, wrong version, other filters,
-  whitespace) returns **`400 {"error":"invalid_cursor", "message": ...}`**, never a 500 and never a page.
+  issued before a restart, whitespace) returns **`400 {"error":"invalid_cursor", "message": ...}`**, never a 500 and never a page.
   An absent or empty `cursor` means "first page".
 - Page size is not bound into the cursor; a client may change `limit` between pages.
 - The response field is `next_cursor`; it is `null` on the last page. A page is "last" only when no further
@@ -124,14 +128,16 @@ that differs will be recorded here with the resulting change.
 | A2 | `offset`/`page`/any unknown query parameter | Rejected with 400 `unsupported_parameter` | Makes it explicit that offset pagination is not supported, and catches typos instead of silently ignoring them |
 | A3 | Ingest identity | Upsert by `id`: unknown id creates (201), known id updates (200) | `id` is the only field documented as unique |
 | A4 | Can an update change `tenant`/`locale`/`module`/`code`? | No, returns **409** | Changing a filter field would move a row in or out of filtered iterations (see 3.3). Natural key stays stable |
-| A5 | Timestamps on ingest | `created_at` and `updated_at` are accepted from the client (the inserts file carries them). On update, `created_at` is kept from the stored row; `updated_at` is required and must be ≥ `created_at` | Matches the dataset, where timestamps come from the source system |
+| A5 | Timestamps on ingest | `created_at` and `updated_at` are accepted from the client (the inserts file carries them). On update, `created_at` is kept from the stored row; `updated_at` is required, must be ≥ `created_at`, and must not be older than the stored `updated_at` (409 `stale_update`). Any ISO-8601 form is accepted (e.g. `+05:30` offsets) and stored normalised to UTC with millisecond precision | Matches the dataset, where timestamps come from the source system; one canonical form keeps output consistent |
 | A6 | Filter values | Exact match, case-sensitive; unknown values are allowed and simply return no rows. Ingest accepts new tenant/locale/module values | Closed enums would block legitimate new tenants |
 | A7 | Empty filter | Means "any value" for that field | Standard |
 | A8 | `data/*.csv` (employee records) | Ignored; unrelated to this brief | They don't match the message schema and the brief doesn't mention them (asked recruiters to confirm) |
 | A9 | Persistence | In-memory only; ingested rows are lost on restart | Brief says the dataset fits in memory; restart reloads `messages.jsonl` |
 | A10 | Concurrency | Single process; reads and writes serialized through a read/write lock | Enough to make the guarantees in section 3 hold |
-| A11 | Cursor key | `CURSOR_SECRET` env var, required; `docker-compose.yml` supplies a default for local review | Cursors survive restarts; a real deployment would inject a secret |
+| A11 | Cursor key and lifetime | `CURSOR_SECRET` env var, required; `docker-compose.yml` supplies a default for local review. Cursors do not expire but are invalid after a server restart (see §4) | A real deployment would inject the secret; rejecting is safer than silently skipping re-numbered rows |
 | A12 | Error format | Every error is JSON `{error, message, details?}` with a stable `error` code | Clients can branch on the code; no stack traces leak |
+| A13 | Whitespace in `id`/`tenant`/`locale`/`module`/`code` | Leading or trailing whitespace rejected (400) | `" pb "` would otherwise become a separate tenant and a phantom filter option |
+| A14 | A query parameter given twice (`?tenant=pb&tenant=mz`) | Rejected (400 `invalid_parameter`) | The framework would join the values into `"pb,mz"` and silently match nothing |
 
 ## 6. Out of scope
 

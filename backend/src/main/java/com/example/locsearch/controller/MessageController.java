@@ -58,12 +58,24 @@ public class MessageController {
     }
 
     private static void rejectUnknownParams(HttpServletRequest request) {
-        TreeSet<String> unknown = new TreeSet<>(request.getParameterMap().keySet());
+        Map<String, String[]> params = request.getParameterMap();
+        TreeSet<String> unknown = new TreeSet<>(params.keySet());
         unknown.removeAll(SEARCH_PARAMS);
         if (!unknown.isEmpty()) {
             throw new BadRequestException("unsupported_parameter",
                     "Unsupported query parameter(s): " + String.join(", ", unknown)
                             + ". Pagination is cursor-based: pass the previous response's next_cursor as 'cursor'.");
+        }
+        // Spring would join ?tenant=pb&tenant=mz into "pb,mz" and silently match nothing.
+        TreeSet<String> repeated = new TreeSet<>();
+        params.forEach((name, values) -> {
+            if (values.length > 1) {
+                repeated.add(name);
+            }
+        });
+        if (!repeated.isEmpty()) {
+            throw new BadRequestException("invalid_parameter",
+                    "Parameter(s) given more than once: " + String.join(", ", repeated) + ". Each filter takes one value.");
         }
     }
 }

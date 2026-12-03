@@ -20,4 +20,11 @@ public interface MessageRepository {
     Map<String, SortedSet<String>> facets();
 
     int count();
+
+    /**
+     * Identifies this store's lifetime. A position ({@code seq}) is only meaningful within one generation:
+     * the in-memory store loses ingested rows and reuses seq values after a restart, so cursors carry the
+     * generation and are rejected when it changes. A durable store would return a constant.
+     */
+    long generation();
 }

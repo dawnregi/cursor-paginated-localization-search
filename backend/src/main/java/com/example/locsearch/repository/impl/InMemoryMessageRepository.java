@@ -1,5 +1,6 @@
 package com.example.locsearch.repository.impl;
 
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -14,7 +15,9 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import org.springframework.stereotype.Repository;
 
+import com.example.locsearch.exception.BadRequestException;
 import com.example.locsearch.exception.ImmutableFieldException;
+import com.example.locsearch.exception.StaleUpdateException;
 import com.example.locsearch.model.Message;
 import com.example.locsearch.model.MessageFilter;
 import com.example.locsearch.model.Page;
@@ -33,6 +36,8 @@ public class InMemoryMessageRepository implements MessageRepository {
     private final TreeMap<Long, Message> bySeq = new TreeMap<>();
     private final Map<String, Long> seqById = new HashMap<>();
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
+    /** Random per instance: a restart produces a new generation, invalidating earlier cursors. */
+    private final long generation = new SecureRandom().nextLong();
     private long lastSeq = 0;
 
     @Override
@@ -74,8 +79,14 @@ public class InMemoryMessageRepository implements MessageRepository {
             requireUnchanged("locale", current.locale(), incoming.locale());
             requireUnchanged("module", current.module(), incoming.module());
             requireUnchanged("code", current.code(), incoming.code());
-            if (Instant.parse(incoming.updatedAt()).isBefore(Instant.parse(current.createdAt()))) {
-                throw new IllegalArgumentException("updated_at must not be before the stored created_at");
+            Instant incomingUpdated = Instant.parse(incoming.updatedAt());
+            if (incomingUpdated.isBefore(Instant.parse(current.createdAt()))) {
+                throw new BadRequestException("validation_failed", "updated_at must not be before the stored created_at");
+            }
+            if (incomingUpdated.isBefore(Instant.parse(current.updatedAt()))) {
+                // Out-of-order delivery: never let an older version overwrite a newer one.
+                throw new StaleUpdateException("updated_at " + incoming.updatedAt()
+                        + " is older than the stored version (" + current.updatedAt() + ")");
             }
             // created_at is owned by the stored row; only message text and updated_at change. seq is kept.
             Message updated = new Message(current.id(), current.tenant(), current.locale(), current.module(),
@@ -104,6 +115,11 @@ public class InMemoryMessageRepository implements MessageRepository {
         } finally {
             lock.readLock().unlock();
         }
+    }
+
+    @Override
+    public long generation() {
+        return generation;
     }
 
     @Override

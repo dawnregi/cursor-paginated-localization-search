@@ -19,7 +19,7 @@ That is the only command needed. Port 8080 must be free.
 
 ## Run the tests
 
-One command runs every test (54 backend JUnit + 12 frontend Vitest), needs only Docker, and exits non-zero
+One command runs every test (66 backend JUnit + 12 frontend Vitest), needs only Docker, and exits non-zero
 if any test fails:
 
 ```bash
@@ -83,11 +83,13 @@ curl 'localhost:8080/api/messages?tenant=pb&locale=en_IN&limit=2'
 }
 ```
 
-`next_cursor` is `null` on the last page. A cursor only works with the same filters it was issued for.
+`next_cursor` is `null` on the last page. A cursor only works with the same filters it was issued for, and
+only until the server restarts (the store is in memory); after that, start a new search.
 
 ### `POST /api/messages` — ingest (create or update)
 
-Body: one message, same fields as the dataset (all required).
+Body: one message, same fields as the dataset (all required). Timestamps may use any ISO-8601 offset; they
+are stored as UTC with millisecond precision (`2026-07-01T00:00:00.000Z`).
 
 ```bash
 curl -X POST localhost:8080/api/messages -H 'Content-Type: application/json' -d '{
@@ -100,7 +102,8 @@ curl -X POST localhost:8080/api/messages -H 'Content-Type: application/json' -d 
 | New `id` → created (ordered after every existing row) | `201` |
 | Known `id` → updated (`message`, `updated_at`; keeps its position and `created_at`) | `200` |
 | Update tries to change `tenant`, `locale`, `module` or `code` | `409 immutable_field` |
-| Missing field, bad timestamp, `updated_at` < `created_at` | `400 validation_failed` |
+| Update with an `updated_at` older than the stored one (out of order) | `409 stale_update` |
+| Missing field, bad timestamp, `updated_at` < `created_at`, key field with surrounding spaces | `400 validation_failed` |
 
 ### `GET /api/facets`
 
@@ -112,11 +115,12 @@ Always JSON: `{"error": "<code>", "message": "<text>"}`.
 
 | Code | Status | When |
 |---|---|---|
-| `invalid_cursor` | 400 | Cursor modified, truncated, garbage, from another key, or reused with different filters |
-| `invalid_limit` / `invalid_parameter` | 400 | `limit` out of range / not a number |
+| `invalid_cursor` | 400 | Cursor modified, truncated, garbage, from another key, reused with different filters, or issued before a server restart |
+| `invalid_limit` / `invalid_parameter` | 400 | `limit` out of range / `limit` not a number, or a parameter given twice |
 | `unsupported_parameter` | 400 | Unknown query parameter such as `offset` |
 | `validation_failed` / `malformed_json` | 400 | Bad ingest body |
 | `immutable_field` | 409 | Update changes a filter field |
+| `stale_update` | 409 | Update is older than the stored version |
 | `unsupported_media_type` | 415 | Ingest without `Content-Type: application/json` |
 
 ## Project layout
