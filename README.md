@@ -19,9 +19,18 @@ That is the only command needed. Port 8080 must be free.
 
 ## Run the tests
 
+One command runs every test (54 backend JUnit + 12 frontend Vitest), needs only Docker, and exits non-zero
+if any test fails:
+
 ```bash
-docker compose --profile test run --rm backend-tests    # 54 JUnit tests (needs only Docker)
-docker compose --profile test run --rm frontend-tests   # 12 Vitest tests (needs only Docker)
+docker compose --profile test up --abort-on-container-failure backend-tests frontend-tests
+```
+
+One suite at a time:
+
+```bash
+docker compose --profile test run --rm backend-tests
+docker compose --profile test run --rm frontend-tests
 ```
 
 Or with local toolchains (Java 21, Node 22 + pnpm):

@@ -114,6 +114,10 @@ if it moves backward).
 
 ## 5. Assumptions and decisions
 
+The open questions behind A3, A4, A5, A8 and the cursor lifetime (A11) were sent to the team as one batch of
+clarifying questions on 2026-12-03, each with the assumption below. I continued on these assumptions; any answer
+that differs will be recorded here with the resulting change.
+
 | # | Ambiguity | Decision | Reason |
 |---|---|---|---|
 | A1 | Page size | `limit` default 50, allowed 1–200; outside that range returns **400** (not clamped) | A bounded parameter; failing loudly beats silently returning a different size |
