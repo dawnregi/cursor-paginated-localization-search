@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import App from '../App.jsx'
+import App from './App.jsx'
 
 const FACETS = { tenants: ['mz', 'pb'], locales: ['en_IN'], modules: ['pgr'] }
 
@@ -29,7 +29,6 @@ function mockApi(searchHandler) {
 const bodyRows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1)
 
 beforeEach(() => vi.restoreAllMocks())
-afterEach(cleanup)
 
 describe('App', () => {
   it('Load more sends the cursor and appends the next page', async () => {

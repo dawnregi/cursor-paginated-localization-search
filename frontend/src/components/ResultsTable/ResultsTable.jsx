@@ -1,4 +1,4 @@
-const COLUMNS = ['id', 'tenant', 'locale', 'module', 'code', 'message', 'created_at', 'updated_at']
+import { COLUMNS } from '../../constants/index.js'
 
 export default function ResultsTable({ items }) {
   return (

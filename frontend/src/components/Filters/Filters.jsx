@@ -1,13 +1,9 @@
-const FIELDS = [
-  { key: 'tenant', label: 'Tenant', facet: 'tenants' },
-  { key: 'locale', label: 'Locale', facet: 'locales' },
-  { key: 'module', label: 'Module', facet: 'modules' },
-]
+import { FILTER_FIELDS } from '../../constants/index.js'
 
 export default function Filters({ facets, value, onChange, disabled }) {
   return (
     <div className="filters">
-      {FIELDS.map(({ key, label, facet }) => (
+      {FILTER_FIELDS.map(({ key, label, facet }) => (
         <label key={key}>
           {label}
           <select
