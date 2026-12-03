@@ -163,7 +163,7 @@ Followed by screenshots of Project Structure, Maven settings and the Maven panel
   profile. This machine's Docker DNS returned no IPv4 records, so the backend test container needed a
   public-DNS override **outside the repo**; reviewers on a normal network are unaffected.
 
-### Step 13 — Code review of the backend, then fixes
+### Step 12 — Code review of the backend, then fixes
 > "review the backend code"
 >
 > "Fix"
