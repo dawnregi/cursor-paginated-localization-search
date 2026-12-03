@@ -10,8 +10,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.stereotype.Component;
 
@@ -19,6 +17,8 @@ import com.example.locsearch.config.AppProperties;
 import com.example.locsearch.model.Message;
 import com.example.locsearch.repository.MessageRepository;
 
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -28,23 +28,18 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>Runs during bean initialization (not as an ApplicationRunner) so loading completes before the
  * web server starts accepting requests.
  */
+@Slf4j
 @Component
+@RequiredArgsConstructor
 public class DataLoader implements InitializingBean {
-
-    private static final Logger log = LoggerFactory.getLogger(DataLoader.class);
 
     private final MessageRepository repository;
     private final JsonMapper json;
-    private final Path dataFile;
-
-    public DataLoader(MessageRepository repository, JsonMapper json, AppProperties props) {
-        this.repository = repository;
-        this.json = json;
-        this.dataFile = Path.of(props.dataFile());
-    }
+    private final AppProperties props;
 
     @Override
     public void afterPropertiesSet() throws IOException {
+        Path dataFile = Path.of(props.dataFile());
         List<Message> rows = new ArrayList<>();
         try (BufferedReader reader = Files.newBufferedReader(dataFile, StandardCharsets.UTF_8)) {
             String line;

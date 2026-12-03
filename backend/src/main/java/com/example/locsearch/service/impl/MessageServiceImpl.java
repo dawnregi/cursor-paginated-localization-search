@@ -17,17 +17,15 @@ import com.example.locsearch.pagination.CursorCodec;
 import com.example.locsearch.repository.MessageRepository;
 import com.example.locsearch.service.MessageService;
 
+import lombok.RequiredArgsConstructor;
+
 /** Search and ingest rules. The controller only handles HTTP; everything else lives here. */
 @Service
+@RequiredArgsConstructor
 public class MessageServiceImpl implements MessageService {
 
     private final MessageRepository repository;
     private final CursorCodec cursors;
-
-    public MessageServiceImpl(MessageRepository repository, CursorCodec cursors) {
-        this.repository = repository;
-        this.cursors = cursors;
-    }
 
     @Override
     public SearchResponse search(MessageFilter filter, Integer limit, String cursor) {

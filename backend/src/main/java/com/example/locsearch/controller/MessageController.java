@@ -24,18 +24,16 @@ import com.example.locsearch.service.MessageService;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/api")
+@RequiredArgsConstructor
 public class MessageController {
 
     private static final Set<String> SEARCH_PARAMS = Set.of("tenant", "locale", "module", "limit", "cursor");
 
     private final MessageService service;
-
-    public MessageController(MessageService service) {
-        this.service = service;
-    }
 
     @GetMapping("/messages")
     public SearchResponse search(HttpServletRequest request,

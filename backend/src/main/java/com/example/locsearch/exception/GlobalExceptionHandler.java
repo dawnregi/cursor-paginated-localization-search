@@ -2,8 +2,6 @@ package com.example.locsearch.exception;
 
 import java.util.List;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -17,11 +15,12 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import com.example.locsearch.dto.ApiError;
 
+import lombok.extern.slf4j.Slf4j;
+
 /** Every failure becomes a JSON {@link ApiError}; nothing leaks a stack trace. */
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-
-    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(InvalidCursorException.class)
     ResponseEntity<ApiError> invalidCursor(InvalidCursorException e) {
@@ -30,7 +29,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BadRequestException.class)
     ResponseEntity<ApiError> badRequest(BadRequestException e) {
-        return status(HttpStatus.BAD_REQUEST, new ApiError(e.code(), e.getMessage()));
+        return status(HttpStatus.BAD_REQUEST, new ApiError(e.getCode(), e.getMessage()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
