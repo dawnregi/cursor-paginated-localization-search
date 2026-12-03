@@ -1,4 +1,4 @@
-package com.example.locsearch.repository;
+package com.example.locsearch.repository.impl;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -19,6 +19,7 @@ import com.example.locsearch.model.Message;
 import com.example.locsearch.model.MessageFilter;
 import com.example.locsearch.model.Page;
 import com.example.locsearch.model.UpsertResult;
+import com.example.locsearch.repository.MessageRepository;
 
 /**
  * In-memory repository ordered by a server-assigned sequence number ({@code seq}).

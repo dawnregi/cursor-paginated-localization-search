@@ -1,4 +1,4 @@
-package com.example.locsearch.repository;
+package com.example.locsearch.repository.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
