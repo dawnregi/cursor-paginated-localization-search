@@ -113,7 +113,7 @@ Always JSON: `{"error": "<code>", "message": "<text>"}`.
 ## Project layout
 
 ```
-backend/    Spring Boot 4 (Java 21): controller → service → repository, cursor codec, tests
+backend/    Spring Boot 4 (Java 21, Lombok): controller → service → repository, cursor codec, tests
 frontend/   React 19 + Vite + Tailwind (pnpm): api/, hooks/, components/, tests
 data/       Provided dataset, unmodified
 Dockerfile  Multi-stage: build UI → bundle into the Spring Boot jar → JRE image
@@ -127,3 +127,14 @@ cd frontend && pnpm install && pnpm dev                  # UI on :5173, proxies 
 ```
 
 `CURSOR_SECRET` is required (it keys cursor encryption); Docker Compose sets a default.
+
+## Troubleshooting
+
+- **`port is already allocated` / UI shows `502`:** something else is on port 8080 (e.g. a backend started
+  with `./mvnw spring-boot:run`). Stop it, or stop `docker compose` before running the backend locally.
+  A `502` in the dev UI means Vite is running but the backend on :8080 is not.
+- **Test containers cannot download dependencies** (`Network is unreachable` from Maven): Docker Desktop's DNS
+  is returning no IPv4 records on that network. Set `"dns": ["1.1.1.1", "8.8.8.8"]` under
+  Docker Desktop → Settings → Docker Engine and restart Docker.
+- **IntelliJ reports "JVM target 5":** the Maven import did not run. Use Maven → *Reload All Maven Projects*;
+  the wrapper is pinned to Maven 3.9.11 because IntelliJ's importer fails with Maven 3.10.

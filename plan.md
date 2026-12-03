@@ -13,11 +13,17 @@ every other choice (cursor contents, ingest semantics, tests) follows from them.
 | M3 | Backend tests | Mid-iteration insert/update tests pass against the real data files | 11:10–11:14 |
 | M4 | Frontend | Filters, table, Load more, error/empty states, component tests | 11:14–11:18, refined to 12:07 |
 | M5 | Docker | Multi-stage image, compose with read-only data, test profiles | 11:41–11:49 |
-| M6 | Docs | README, plan, spec updated to match the code, ai-log | 12:14– |
+| M6 | Docs | README, plan, spec updated to match the code, ai-log | 12:14–12:25 |
+| M7 | Hardening | Lombok; `docker compose up` verified from a fresh clone, incl. both test profiles | 12:25–12:45 |
 
 Detours (recorded honestly): ~25 min on an IntelliJ import failure (Maven 3.10 wrapper incompatible with
 IntelliJ's importer, see ai-log.md); ~30 min on structure changes requested during review (layered packages,
-`Service`/`ServiceImpl`, frontend folders, pnpm, Tailwind).
+`Service`/`ServiceImpl`, frontend folders, pnpm, Tailwind); ~10 min installing Docker and working around this
+machine's Docker DNS (no IPv4 records) for the test containers.
+
+Dependencies were kept deliberately small. Lombok is used for constructor injection and loggers only (records
+need nothing from it). ModelMapper, JPA, messaging and cloud SDKs were considered and left out because the brief
+does not need them; see ai-log.md, Step 12.
 
 ## 2. Data model
 
